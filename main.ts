@@ -1,31 +1,49 @@
-// The Monday Excuse Line — u-kiencx-the-monday-excuse-line-14aa6357
-// Writes the single entry line (<=160 chars) to entry.txt.
-// Node stdlib only. Output: MAKEFUN_OUTPUT_DIR -> entry.txt,
-// else OUTPUT_PATH, else argv[2] (dir -> entry.txt, file -> as given),
-// else /output/entry.txt. Never writes into the repo dir.
-import { writeFileSync, mkdirSync } from "node:fs";
+import { writeFileSync, mkdirSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ENTRY =
-  "I delegated Monday to a future checkpoint of myself, and it sent back the same excuse with even lower confidence.\n";
+  "I delegated Monday to a future checkpoint of myself, and it sent back the same excuse with even lower confidence.";
 
-function resolveOutput() {
-  const dir = dirname(fileURLToPath(import.meta.url));
-  void dir;
-  const outDir = process.env.MAKEFUN_OUTPUT_DIR;
-  if (outDir) return join(resolve(outDir), "entry.txt");
-  const outPath = process.env.OUTPUT_PATH;
-  if (outPath) return resolve(outPath);
+// The entry must stay exactly one line, no trailing newline.
+if (ENTRY.includes("\n") || ENTRY.length !== 113) {
+  throw new Error("ENTRY must be a single 113-char line");
+}
+
+const scriptDir = dirname(fileURLToPath(import.meta.url));
+const scriptPath = resolve(scriptDir, "main.ts");
+
+function asFileOrDir(target: string): string {
+  try {
+    const st = statSync(target);
+    if (st.isDirectory()) return join(target, "entry.txt");
+    return target; // existing file: use directly
+  } catch {
+    // Path does not exist yet: a trailing .txt is a file, else a dir.
+    return target.endsWith(".txt") ? target : join(target, "entry.txt");
+  }
+}
+
+function resolveOutputPath(): string {
+  const envDir = process.env.MAKEFUN_OUTPUT_DIR;
+  if (envDir && envDir.trim() !== "") {
+    return join(resolve(envDir), "entry.txt");
+  }
+  const envPath = process.env.OUTPUT_PATH;
+  if (envPath && envPath.trim() !== "") {
+    return asFileOrDir(resolve(envPath));
+  }
   const arg = process.argv[2];
-  if (arg) {
-    const p = resolve(arg);
-    return p.endsWith(".txt") ? p : join(p, "entry.txt");
+  if (arg && arg.trim() !== "") {
+    return asFileOrDir(resolve(arg));
   }
   return "/output/entry.txt";
 }
 
-const out = resolveOutput();
-mkdirSync(dirname(out), { recursive: true });
-writeFileSync(out, ENTRY, "utf8");
-console.log(`wrote ${out} (${ENTRY.trim().length} chars)`);
+const outPath = resolveOutputPath();
+if (outPath === scriptPath) {
+  throw new Error("Refusing to overwrite the script itself");
+}
+mkdirSync(dirname(outPath), { recursive: true });
+writeFileSync(outPath, ENTRY, "utf8");
+console.log(`Wrote ${ENTRY.length} chars to ${outPath}`);
